@@ -1,17 +1,16 @@
-"""FastAPI application: calculator endpoints plus secure user registration."""
+"""FastAPI application: user accounts, calculation BREAD routes, and the calculator page."""
 
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from sqlalchemy.exc import OperationalError
-from sqlalchemy.orm import Session
 
-from app import crud, operations
-from app.database import Base, engine, get_db
-from app.schemas.user import UserCreate, UserRead
+from app import operations
+from app.database import Base, engine
+from app.routes import calculations, users
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -28,8 +27,13 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="FastAPI Calculator with Secure Users", lifespan=lifespan)
+app = FastAPI(title="FastAPI Calculator with Users and Calculations", lifespan=lifespan)
 templates = Jinja2Templates(directory="templates")
+
+# API routers. They are registered before the calculator's catch-all "/{operation}"
+# route below, so paths like /calculations are matched by the right router.
+app.include_router(users.router)
+app.include_router(calculations.router)
 
 
 class OperationRequest(BaseModel):
@@ -45,13 +49,13 @@ class OperationResponse(BaseModel):
     result: float
 
 
-@app.get("/")
+@app.get("/", include_in_schema=False)
 def index(request: Request):
     """Serve the calculator web page."""
     return templates.TemplateResponse(request, "index.html")
 
 
-@app.get("/health")
+@app.get("/health", tags=["Health"])
 def health():
     """Simple health check used by Docker."""
     return {"status": "ok"}
@@ -65,9 +69,9 @@ OPERATIONS = {
 }
 
 
-@app.post("/{operation}", response_model=OperationResponse)
+@app.post("/{operation}", response_model=OperationResponse, tags=["Quick calculator"])
 def calculate(operation: str, payload: OperationRequest):
-    """Run add, subtract, multiply or divide on the two operands."""
+    """Run add, subtract, multiply or divide without saving (used by the web page)."""
     func = OPERATIONS.get(operation)
     if func is None:
         raise HTTPException(status_code=404, detail=f"Unknown operation: {operation}")
@@ -78,26 +82,6 @@ def calculate(operation: str, payload: OperationRequest):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     logger.info("%s(%s, %s) = %s", operation, payload.a, payload.b, result)
     return OperationResponse(result=result)
-
-
-@app.post("/users/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
-def register_user(user_in: UserCreate, db: Session = Depends(get_db)):
-    """Register a new user. The password is hashed before it is stored."""
-    try:
-        user = crud.create_user(db, user_in)
-    except crud.DuplicateUserError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    logger.info("Registered user %s", user.username)
-    return user
-
-
-@app.get("/users/{user_id}", response_model=UserRead)
-def read_user(user_id: int, db: Session = Depends(get_db)):
-    """Return a user's public details (never the password hash)."""
-    user = crud.get_user(db, user_id)
-    if user is None:
-        raise HTTPException(status_code=404, detail="User not found")
-    return user
 
 
 if __name__ == "__main__":  # pragma: no cover
