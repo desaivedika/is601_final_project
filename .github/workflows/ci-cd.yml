@@ -7,7 +7,7 @@ on:
     branches: [ main ]
 
 env:
-  IMAGE_NAME: desaiveds/module11_is601
+  IMAGE_NAME: desaiveds/module12_is601
 
 jobs:
   test:
@@ -28,6 +28,7 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/test_db
+      JWT_SECRET_KEY: docker-compose-local-secret-key-change-me-1234
     steps:
       - uses: actions/checkout@v4
 

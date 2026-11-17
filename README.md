@@ -1,28 +1,47 @@
-# FastAPI Calculator with Secure Users and Calculation Model
+# FastAPI Calculator: User & Calculation Routes
 
-A FastAPI application that stores users and their calculations in PostgreSQL using SQLAlchemy, with validation by Pydantic. Users have bcrypt-hashed passwords. Each calculation (Add, Sub, Multiply, Divide) belongs to a user, and its result is computed by a factory. Every push to `main` runs all tests in GitHub Actions against a real PostgreSQL database, scans the Docker image with Trivy, and publishes it to Docker Hub.
+A FastAPI application with user registration and login (bcrypt-hashed passwords and JWT tokens), plus full **BREAD** routes for calculations stored in PostgreSQL. Integration tests run against a real PostgreSQL database in GitHub Actions. The Docker image is scanned with Trivy and pushed to Docker Hub.
 
-**Docker Hub repository:** https://hub.docker.com/r/desaiveds/module11_is601
+**Docker Hub repository:** https://hub.docker.com/r/desaiveds/module12_is601
 
-## Calculation Model (Module 11)
+## Endpoints (Module 12)
 
-- **SQLAlchemy `Calculation` model** (`app/models/calculation.py`): `id`, `a`, `b`, `type`, `result`, `user_id` and `created_at`.
-  - The result is **stored**: it is computed once when the calculation is saved.
-  - `user_id` is a **foreign key** to `users.id` with `ON DELETE CASCADE`, so deleting a user deletes their calculations.
-  - Database **check constraints** reject unknown types and division by zero, even if application validation were bypassed.
-- **Pydantic schemas** (`app/schemas/calculation.py`):
-  - `CalculationCreate` takes `a`, `b` and `type`. The type must be Add, Sub, Multiply or Divide (any letter case). It rejects a zero divisor for Divide, and rejects text, infinity or NaN as operands.
-  - `CalculationRead` returns `id`, `a`, `b`, `type`, `result`, `user_id` and `created_at`, with no user details.
-- **Factory pattern** (`app/calculation_factory.py`): `CalculationFactory.create(type)` returns the right operation class (`AddOperation`, `SubOperation`, `MultiplyOperation` or `DivideOperation`). Adding a new type only needs one new class and one registry entry.
-- **Data functions** (`app/crud.py`): `create_calculation`, `get_calculation` and `list_calculations_for_user`. The API routes for calculations come in Module 12.
+### Users
+| Method | Path | Description |
+|---|---|---|
+| POST | `/users/register` | Register (password is hashed with bcrypt). Returns 201, or 400 if the username or email is taken. |
+| POST | `/users/login` | Verify the password against the stored hash. Returns a JWT `access_token`, or 401. |
+| GET | `/users/{id}` | Public user details (never the password hash). |
 
-## User Model (Module 10)
+### Calculations (BREAD; all require `Authorization: Bearer <token>`)
+| | Method | Path | Description |
+|---|---|---|---|
+| **B**rowse | GET | `/calculations` | List the logged-in user's calculations |
+| **R**ead | GET | `/calculations/{id}` | One calculation (404 if missing or owned by another user) |
+| **E**dit | PUT | `/calculations/{id}` | Replace `a`, `b`, `type`; result is recomputed |
+| **A**dd | POST | `/calculations` | Create a calculation (201) |
+| **D**elete | DELETE | `/calculations/{id}` | Remove it (204) |
 
-- `User` model with a unique `username`, a unique `email`, `password_hash` and `created_at`.
-- `UserCreate` and `UserRead` schemas. Passwords are hashed with bcrypt in `app/security.py`.
-- `POST /users/register` and `GET /users/{id}`, plus the calculator page at `/`.
+Request body for Add/Edit: `{"a": 10, "b": 4, "type": "Sub"}`. The type can be Add, Sub, Multiply or Divide, in any letter case. Invalid data, such as dividing by zero, an unknown type or a non-number, returns **422**.
 
-## Running Tests Locally
+## Project Structure
+~~~
+app/
+├── auth.py                 # JWT create/verify + get_current_user dependency
+├── config.py               # Settings (DATABASE_URL, JWT settings)
+├── crud.py                 # Database operations
+├── calculation_factory.py  # Factory pattern for operations
+├── models/                 # SQLAlchemy User and Calculation models
+├── schemas/                # Pydantic schemas (UserCreate, UserLogin, Token, CalculationCreate, ...)
+└── routes/
+    ├── users.py            # /users/register, /users/login
+    └── calculations.py     # /calculations BREAD
+tests/
+├── unit/                   # No database needed
+└── integration/            # Real PostgreSQL (user + calculation routes)
+~~~
+
+## Running Integration Tests Locally
 
 1. Create a virtual environment and install the dependencies:
    ~~~bash
@@ -31,52 +50,48 @@ A FastAPI application that stores users and their calculations in PostgreSQL usi
    # source venv/bin/activate       # macOS / Linux
    pip install -r requirements.txt
    ~~~
-
-2. Start PostgreSQL. Integration tests need a real database:
+2. Start PostgreSQL:
    ~~~bash
    docker compose up -d db
    ~~~
-
 3. Run the tests:
    ~~~bash
-   # All tests, with coverage
-   pytest --cov=app --cov=main --cov-report=term-missing
-
-   # Only the new calculation tests
-   pytest tests/unit/test_calculation_factory.py tests/unit/test_calculation_schemas.py
-   pytest tests/integration/test_calculation_model.py
-
-   # By type
-   pytest tests/unit          # unit tests (no database needed)
-   pytest tests/integration   # integration tests (PostgreSQL)
+   pytest                                          # everything, with coverage
+   pytest tests/integration                        # integration tests only
+   pytest tests/integration/test_user_routes.py    # register / login
+   pytest tests/integration/test_calculation_routes.py   # calculation BREAD
    ~~~
-   The tests connect using `DATABASE_URL`, which defaults to `postgresql://postgres:postgres@localhost:5432/fastapi_db`. To use a different database, copy `.env.example` to `.env` and edit it.
+   Tests connect using `DATABASE_URL`, which defaults to `postgresql+psycopg://postgres:postgres@localhost:5432/fastapi_db`.
 
-   > **Warning:** the integration tests empty the `users` and `calculations` tables, so don't point `DATABASE_URL` at data you want to keep.
+   > **Warning:** integration tests empty the `users` and `calculations` tables.
+4. Stop the database: `docker compose down`
 
-4. Stop the database when you're done: `docker compose down`
+## Manual Testing with OpenAPI (/docs)
 
-## Running the Application
+1. Start the app: `docker compose up --build`, then open http://localhost:8000/docs
+2. **POST /users/register** → Try it out → body `{"username": "alice", "email": "alice@example.com", "password": "SecurePass123"}` → Execute → **201**
+3. **POST /users/login** → body `{"username": "alice", "password": "SecurePass123"}` → **200**. Copy the `access_token` value.
+4. Click the green **Authorize** button (top right), paste the token, click **Authorize**, then **Close**.
+5. **POST /calculations** → `{"a": 10, "b": 4, "type": "Sub"}` → **201**, with result `6`.
+6. **GET /calculations** → lists it. **GET /calculations/{id}** → returns it.
+7. **PUT /calculations/{id}** → `{"a": 3, "b": 5, "type": "Multiply"}` → result `15`.
+8. **DELETE /calculations/{id}** → **204**. A GET on the same id now returns **404**.
+9. Error checks: a wrong password at login → **401**; `{"a": 1, "b": 0, "type": "Divide"}` → **422**; any calculation route without Authorize → **401**.
 
+## Running from Docker Hub
 ~~~bash
-docker compose up --build
+docker pull desaiveds/module12_is601:latest
+docker run -p 8000:8000 desaiveds/module12_is601:latest
 ~~~
-- App: http://localhost:8000
-- API docs: http://localhost:8000/docs
-- pgAdmin: http://localhost:5050 (login `admin@example.com` / `admin`; database host `db`, user `postgres`, password `postgres`)
-
-From Docker Hub:
-~~~bash
-docker pull desaiveds/module11_is601:latest
-docker run -p 8000:8000 desaiveds/module11_is601:latest
-~~~
+(The user and calculation routes need a PostgreSQL database; use `docker compose up` for the full stack.)
 
 ## CI/CD Pipeline
 
 `.github/workflows/ci-cd.yml` runs on every push and pull request to `main`:
+1. **test:** starts a PostgreSQL 16 service container and runs the unit and integration tests. It fails if coverage drops below 90%.
+2. **security:** builds the image and scans it with Trivy.
+3. **deploy:** on pushes to `main`, pushes `desaiveds/module12_is601:latest` and `:<commit-sha>` to Docker Hub, using the secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
 
-1. **test:** starts a PostgreSQL 16 service container and runs all unit and integration tests (users and calculations). It fails if coverage drops below 90%.
-2. **security:** builds the Docker image and scans it with Trivy.
-3. **deploy:** runs on pushes to `main` after the first two jobs pass. It pushes `desaiveds/module11_is601:latest` and `desaiveds/module11_is601:<commit-sha>` to Docker Hub.
-
-The deploy job uses two repository secrets: `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
+## Previous Modules
+- **Module 11:** Calculation model, Pydantic validation, Factory pattern
+- **Module 10:** User model with bcrypt password hashing
