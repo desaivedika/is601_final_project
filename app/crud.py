@@ -37,6 +37,15 @@ def get_user_by_username(db: Session, username: str) -> User | None:
     """Return the user with this username, or None."""
     return db.scalars(select(User).where(User.username == username)).first()
 
+def authenticate_user(db: Session, username_or_email: str, password: str) -> User | None:
+    """Return the user if the username/email and password match, otherwise None."""
+    stmt = select(User).where(
+        (User.username == username_or_email) | (User.email == username_or_email)
+    )
+    user = db.scalars(stmt).first()
+    if user is None or not user.check_password(password):
+        return None
+    return user
 
 def create_calculation(db: Session, calc_in: CalculationCreate, user_id: int) -> Calculation:
     """Compute the result with the factory and store the calculation for a user."""
@@ -57,3 +66,21 @@ def list_calculations_for_user(db: Session, user_id: int) -> list[Calculation]:
     """Return all calculations that belong to a user, oldest first."""
     stmt = select(Calculation).where(Calculation.user_id == user_id).order_by(Calculation.id)
     return list(db.scalars(stmt))
+
+
+
+def update_calculation(db: Session, calculation: Calculation, calc_in: CalculationCreate) -> Calculation:
+    """Replace a calculation's operands and type, then recompute and save the result."""
+    calculation.a = calc_in.a
+    calculation.b = calc_in.b
+    calculation.type = calc_in.type.value
+    calculation.result = calculation.compute_result()
+    db.commit()
+    db.refresh(calculation)
+    return calculation
+
+
+def delete_calculation(db: Session, calculation: Calculation) -> None:
+    """Permanently delete a calculation."""
+    db.delete(calculation)
+    db.commit()

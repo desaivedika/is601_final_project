@@ -42,3 +42,19 @@ class UserRead(UserBase):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+
+class UserLogin(BaseModel):
+    """Credentials sent to log in. The username field also accepts an email."""
+
+    username: str = Field(min_length=1, examples=["alice"])
+    password: str = Field(min_length=1, examples=["SecurePass123"])
+
+
+class Token(BaseModel):
+    """Returned after a successful login."""
+
+    access_token: str
+    token_type: str = "bearer"
+    user: UserRead
