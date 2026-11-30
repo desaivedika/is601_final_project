@@ -1,4 +1,4 @@
-"""User routes: register, login, and read a user."""
+"""User routes: register, login, the current user, and read a user."""
 
 import logging
 
@@ -6,8 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app import crud
-from app.auth import create_access_token
+from app.auth import create_access_token, get_current_user
 from app.database import get_db
+from app.models.user import User
 from app.schemas.user import Token, UserCreate, UserLogin, UserRead
 
 logger = logging.getLogger(__name__)
@@ -38,6 +39,12 @@ def login_user(credentials: UserLogin, db: Session = Depends(get_db)):
         )
     logger.info("User %s logged in", user.username)
     return Token(access_token=create_access_token(user.id), user=user)
+
+
+@router.get("/me", response_model=UserRead)
+def read_current_user(user: User = Depends(get_current_user)):
+    """Return the logged-in user. Requires a valid Bearer token."""
+    return user
 
 
 @router.get("/{user_id}", response_model=UserRead)

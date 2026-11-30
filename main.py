@@ -54,6 +54,16 @@ def index(request: Request):
     """Serve the calculator web page."""
     return templates.TemplateResponse(request, "index.html")
 
+@app.get("/register", include_in_schema=False)
+def register_page(request: Request):
+    """Serve the registration page."""
+    return templates.TemplateResponse(request, "register.html")
+
+
+@app.get("/login", include_in_schema=False)
+def login_page(request: Request):
+    """Serve the login page."""
+    return templates.TemplateResponse(request, "login.html")
 
 @app.get("/health", tags=["Health"])
 def health():
