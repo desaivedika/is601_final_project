@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Register</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f4f6f8; margin: 0; }
+        .card { max-width: 380px; margin: 60px auto; background: #fff; padding: 28px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        h1 { margin-top: 0; text-align: center; }
+        label { display: block; margin-top: 12px; font-weight: bold; }
+        input { width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; }
+        button { width: 100%; margin-top: 18px; padding: 10px; background: #2563eb; color: #fff; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; }
+        .message { margin-top: 16px; padding: 10px; border-radius: 4px; }
+        .hidden { display: none; }
+        .error { background: #fee2e2; color: #991b1b; }
+        .success { background: #dcfce7; color: #166534; }
+        p.links { text-align: center; margin-top: 16px; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>Create an account</h1>
+        <form id="register-form" novalidate>
+            <label for="username">Username</label>
+            <input type="text" id="username" name="username" autocomplete="username">
+
+            <label for="email">Email</label>
+            <input type="email" id="email" name="email" autocomplete="email">
+
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" autocomplete="new-password">
+
+            <label for="confirm-password">Confirm password</label>
+            <input type="password" id="confirm-password" name="confirm_password" autocomplete="new-password">
+
+            <button type="submit" id="register-button">Register</button>
+        </form>
+        <div id="message" class="message hidden" role="alert"></div>
+        <p class="links">Already have an account? <a href="/login">Log in</a></p>
+    </div>
+
+    <script>
+        const form = document.getElementById("register-form");
+        const message = document.getElementById("message");
+
+        function showMessage(text, type) {
+            message.textContent = text;
+            message.className = "message " + type;
+        }
+
+        // Client-side checks, matching the server's Pydantic rules.
+        function validate(username, email, password, confirm) {
+            if (!/^[A-Za-z0-9_.-]{3,50}$/.test(username)) {
+                return "Username must be 3-50 characters (letters, digits, '.', '-' or '_').";
+            }
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                return "Please enter a valid email address.";
+            }
+            if (password.length < 8) {
+                return "Password must be at least 8 characters.";
+            }
+            if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+                return "Password must contain at least one letter and one number.";
+            }
+            if (password !== confirm) {
+                return "Passwords do not match.";
+            }
+            return null;
+        }
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const username = document.getElementById("username").value.trim();
+            const email = document.getElementById("email").value.trim();
+            const password = document.getElementById("password").value;
+            const confirm = document.getElementById("confirm-password").value;
+
+            const error = validate(username, email, password, confirm);
+            if (error) {
+                showMessage(error, "error");
+                return;
+            }
+
+            try {
+                const response = await fetch("/users/register", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ username, email, password }),
+                });
+                const data = await response.json();
+                if (response.ok) {
+                    showMessage("Registration successful! You can now log in.", "success");
+                    form.reset();
+                } else {
+                    const detail = Array.isArray(data.detail) ? data.detail[0].msg : data.detail;
+                    showMessage("Registration failed: " + detail, "error");
+                }
+            } catch (err) {
+                showMessage("Could not reach the server. Please try again.", "error");
+            }
+        });
+    </script>
+</body>
+</html>
