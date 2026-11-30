@@ -7,7 +7,7 @@ on:
     branches: [ main ]
 
 env:
-  IMAGE_NAME: desaiveds/module12_is601
+  IMAGE_NAME: desaiveds/module13_is601
 
 jobs:
   test:
@@ -40,13 +40,19 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Install Playwright browser
+        run: python -m playwright install --with-deps chromium
 
       - name: Run unit tests
         run: pytest tests/unit --cov=app --cov=main --cov-report=term-missing
 
       - name: Run integration tests (real PostgreSQL)
         run: pytest tests/integration --cov=app --cov=main --cov-append --cov-report=term-missing --cov-fail-under=90
+
+      - name: Run Playwright E2E tests (starts the FastAPI server against PostgreSQL)
+        run: pytest tests/e2e -v
 
   security:
     needs: test
