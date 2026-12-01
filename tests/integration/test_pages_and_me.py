@@ -27,3 +27,10 @@ def test_me_returns_current_user(client):
 
 def test_me_without_token_returns_401(client):
     assert client.get("/users/me").status_code == 401
+
+
+
+def test_dashboard_page_is_served(client):
+    response = client.get("/dashboard")
+    assert response.status_code == 200
+    assert 'id="add-form"' in response.text

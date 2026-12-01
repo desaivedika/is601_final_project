@@ -64,7 +64,10 @@ def register_page(request: Request):
 def login_page(request: Request):
     """Serve the login page."""
     return templates.TemplateResponse(request, "login.html")
-
+@app.get("/dashboard", include_in_schema=False)
+def dashboard_page(request: Request):
+    """Serve the calculations dashboard (Browse, Read, Edit, Add, Delete)."""
+    return templates.TemplateResponse(request, "dashboard.html")
 @app.get("/health", tags=["Health"])
 def health():
     """Simple health check used by Docker."""
