@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My Calculations</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f4f6f8; margin: 0; }
+        .container { max-width: 820px; margin: 30px auto; padding: 0 16px; }
+        header { display: flex; justify-content: space-between; align-items: center; }
+        .card { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        h2 { margin-top: 0; font-size: 20px; }
+        .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+        .row label { display: flex; flex-direction: column; font-weight: bold; font-size: 14px; }
+        input, select { padding: 8px; margin-top: 4px; border: 1px solid #ccc; border-radius: 4px; width: 140px; }
+        button { padding: 8px 14px; background: #2563eb; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+        button.secondary { background: #6b7280; }
+        button.danger { background: #dc2626; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e5e7eb; }
+        td.actions button { padding: 4px 10px; margin-right: 4px; }
+        .message { margin-bottom: 16px; padding: 10px; border-radius: 4px; }
+        .hidden { display: none; }
+        .error { background: #fee2e2; color: #991b1b; }
+        .success { background: #dcfce7; color: #166534; }
+        dl { display: grid; grid-template-columns: 110px 1fr; gap: 6px; margin: 0 0 12px; }
+        dt { font-weight: bold; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>My Calculations</h1>
+        <div>
+            <span id="current-user"></span>
+            <button type="button" id="logout-button" class="secondary hidden">Log out</button>
+        </div>
+    </header>
+
+    <div id="message" class="message hidden" role="alert"></div>
+
+    <div id="login-prompt" class="card hidden">
+        <p>Please <a href="/login">log in</a> to manage your calculations.</p>
+    </div>
+
+    <div id="app" class="hidden">
+        <!-- Add -->
+        <div class="card">
+            <h2>Add a calculation</h2>
+            <form id="add-form" class="row" novalidate>
+                <label>First number <input type="text" inputmode="decimal" id="add-a"></label>
+                <label>Operation
+                    <select id="add-type">
+                        <option value="">Choose...</option>
+                        <option value="Add">Add (+)</option>
+                        <option value="Sub">Subtract (-)</option>
+                        <option value="Multiply">Multiply (×)</option>
+                        <option value="Divide">Divide (÷)</option>
+                    </select>
+                </label>
+                <label>Second number <input type="text" inputmode="decimal" id="add-b"></label>
+                <button type="submit" id="add-button">Add</button>
+            </form>
+        </div>
+
+        <!-- Browse -->
+        <div class="card">
+            <h2>Your calculations</h2>
+            <p id="empty-state" class="hidden">No calculations yet. Add one above.</p>
+            <table id="calc-table" class="hidden">
+                <thead>
+                    <tr><th>ID</th><th>A</th><th>Operation</th><th>B</th><th>Result</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="calc-rows"></tbody>
+            </table>
+        </div>
+
+        <!-- Read -->
+        <div class="card">
+            <h2>Find a calculation</h2>
+            <form id="find-form" class="row" novalidate>
+                <label>Calculation ID <input type="text" inputmode="numeric" id="find-id"></label>
+                <button type="submit" id="find-button">View</button>
+            </form>
+            <div id="details" class="hidden" style="margin-top:16px">
+                <dl>
+                    <dt>ID</dt><dd id="detail-id"></dd>
+                    <dt>First number</dt><dd id="detail-a"></dd>
+                    <dt>Operation</dt><dd id="detail-type"></dd>
+                    <dt>Second number</dt><dd id="detail-b"></dd>
+                    <dt>Result</dt><dd id="detail-result"></dd>
+                    <dt>Created</dt><dd id="detail-created"></dd>
+                </dl>
+            </div>
+        </div>
+
+        <!-- Edit -->
+        <div id="edit-card" class="card hidden">
+            <h2>Edit calculation <span id="edit-id"></span></h2>
+            <form id="edit-form" class="row" novalidate>
+                <label>First number <input type="text" inputmode="decimal" id="edit-a"></label>
+                <label>Operation
+                    <select id="edit-type">
+                        <option value="Add">Add (+)</option>
+                        <option value="Sub">Subtract (-)</option>
+                        <option value="Multiply">Multiply (×)</option>
+                        <option value="Divide">Divide (÷)</option>
+                    </select>
+                </label>
+                <label>Second number <input type="text" inputmode="decimal" id="edit-b"></label>
+                <button type="submit" id="save-button">Save</button>
+                <button type="button" id="cancel-edit" class="secondary">Cancel</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    const VALID_TYPES = ["Add", "Sub", "Multiply", "Divide"];
+    const SYMBOLS = { Add: "+", Sub: "-", Multiply: "×", Divide: "÷" };
+    const message = document.getElementById("message");
+    let token = localStorage.getItem("access_token");
+
+    function show(id) { document.getElementById(id).classList.remove("hidden"); }
+    function hide(id) { document.getElementById(id).classList.add("hidden"); }
+
+    function showMessage(text, type) {
+        message.textContent = text;
+        message.className = "message " + type;
+        message.scrollIntoView({ block: "nearest" });
+    }
+
+    // Client-side validation, matching the server's Pydantic rules.
+    function validateInputs(aText, bText, type) {
+        const numberPattern = /^-?\d+(\.\d+)?$/;
+        if (!numberPattern.test(aText.trim()) || !numberPattern.test(bText.trim())) {
+            return "Both inputs must be valid numbers.";
+        }
+        if (!VALID_TYPES.includes(type)) {
+            return "Please choose a valid operation.";
+        }
+        if (type === "Divide" && Number(bText) === 0) {
+            return "Cannot divide by zero.";
+        }
+        return null;
+    }
+
+    function logOutWithMessage(text) {
+        localStorage.removeItem("access_token");
+        token = null;
+        hide("app");
+        hide("logout-button");
+        document.getElementById("current-user").textContent = "";
+        show("login-prompt");
+        showMessage(text, "error");
+    }
+
+    // Every API call sends the JWT. A 401 means the token is missing or expired.
+    async function api(path, options = {}) {
+        const response = await fetch(path, {
+            ...options,
+            headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+        });
+        if (response.status === 401) {
+            logOutWithMessage("Your session has expired. Please log in again.");
+            throw new Error("unauthorized");
+        }
+        return response;
+    }
+
+    async function errorDetail(response) {
+        try {
+            const data = await response.json();
+            return Array.isArray(data.detail) ? data.detail[0].msg : data.detail;
+        } catch (err) {
+            return "Request failed (" + response.status + ")";
+        }
+    }
+
+    // ---------- Browse ----------
+    async function loadCalculations() {
+        const response = await api("/calculations");
+        const calculations = await response.json();
+        const rows = document.getElementById("calc-rows");
+        rows.innerHTML = "";
+        if (calculations.length === 0) {
+            show("empty-state");
+            hide("calc-table");
+            return;
+        }
+        hide("empty-state");
+        show("calc-table");
+        for (const calc of calculations) {
+            const tr = document.createElement("tr");
+            tr.id = "calc-row-" + calc.id;
+            tr.innerHTML = `
+                <td>${calc.id}</td>
+                <td class="cell-a">${calc.a}</td>
+                <td class="cell-type">${calc.type} (${SYMBOLS[calc.type]})</td>
+                <td class="cell-b">${calc.b}</td>
+                <td class="cell-result">${calc.result}</td>
+                <td class="actions">
+                    <button type="button" class="view-btn" data-id="${calc.id}">View</button>
+                    <button type="button" class="edit-btn secondary" data-id="${calc.id}">Edit</button>
+                    <button type="button" class="delete-btn danger" data-id="${calc.id}">Delete</button>
+                </td>`;
+            rows.appendChild(tr);
+        }
+    }
+
+    // ---------- Read ----------
+    async function viewCalculation(id) {
+        const response = await api("/calculations/" + id);
+        if (!response.ok) {
+            hide("details");
+            showMessage(await errorDetail(response), "error");
+            return;
+        }
+        const calc = await response.json();
+        document.getElementById("detail-id").textContent = calc.id;
+        document.getElementById("detail-a").textContent = calc.a;
+        document.getElementById("detail-type").textContent = calc.type;
+        document.getElementById("detail-b").textContent = calc.b;
+        document.getElementById("detail-result").textContent = calc.result;
+        document.getElementById("detail-created").textContent = new Date(calc.created_at).toLocaleString();
+        showMessage("Showing calculation " + calc.id + ".", "success");
+        show("details");
+        document.getElementById("details").scrollIntoView({ block: "nearest" });
+    }
+
+    // ---------- Edit (open the form) ----------
+    async function startEdit(id) {
+        const response = await api("/calculations/" + id);
+        if (!response.ok) {
+            showMessage(await errorDetail(response), "error");
+            return;
+        }
+        const calc = await response.json();
+        document.getElementById("edit-id").textContent = "#" + calc.id;
+        document.getElementById("edit-form").dataset.id = calc.id;
+        document.getElementById("edit-a").value = calc.a;
+        document.getElementById("edit-b").value = calc.b;
+        document.getElementById("edit-type").value = calc.type;
+        show("edit-card");
+        document.getElementById("edit-card").scrollIntoView({ block: "nearest" });
+    }
+
+    // ---------- Delete ----------
+    async function deleteCalculation(id) {
+        const response = await api("/calculations/" + id, { method: "DELETE" });
+        if (response.status === 204) {
+            showMessage("Calculation " + id + " deleted.", "success");
+            hide("details");
+            hide("edit-card");
+            await loadCalculations();
+        } else {
+            showMessage(await errorDetail(response), "error");
+        }
+    }
+
+    // ---------- Add ----------
+    document.getElementById("add-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const aText = document.getElementById("add-a").value;
+        const bText = document.getElementById("add-b").value;
+        const type = document.getElementById("add-type").value;
+        const error = validateInputs(aText, bText, type);
+        if (error) {
+            showMessage(error, "error");
+            return;
+        }
+        try {
+            const response = await api("/calculations", {
+                method: "POST",
+                body: JSON.stringify({ a: Number(aText), b: Number(bText), type }),
+            });
+            if (response.status === 201) {
+                const calc = await response.json();
+                showMessage("Calculation added: " + calc.a + " " + SYMBOLS[calc.type] + " " + calc.b + " = " + calc.result, "success");
+                event.target.reset();
+                await loadCalculations();
+            } else {
+                showMessage(await errorDetail(response), "error");
+            }
+        } catch (err) { /* 401 already handled */ }
+    });
+
+    // ---------- Edit (save) ----------
+    document.getElementById("edit-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const id = event.target.dataset.id;
+        const aText = document.getElementById("edit-a").value;
+        const bText = document.getElementById("edit-b").value;
+        const type = document.getElementById("edit-type").value;
+        const error = validateInputs(aText, bText, type);
+        if (error) {
+            showMessage(error, "error");
+            return;
+        }
+        try {
+            const response = await api("/calculations/" + id, {
+                method: "PUT",
+                body: JSON.stringify({ a: Number(aText), b: Number(bText), type }),
+            });
+            if (response.ok) {
+                const calc = await response.json();
+                showMessage("Calculation " + calc.id + " updated: result is now " + calc.result, "success");
+                hide("edit-card");
+                hide("details");
+                await loadCalculations();
+            } else {
+                showMessage(await errorDetail(response), "error");
+            }
+        } catch (err) { /* 401 already handled */ }
+    });
+
+    document.getElementById("cancel-edit").addEventListener("click", () => hide("edit-card"));
+
+    // ---------- Read by ID ----------
+    document.getElementById("find-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const id = document.getElementById("find-id").value.trim();
+        if (!/^\d+$/.test(id)) {
+            showMessage("Please enter a valid calculation ID.", "error");
+            return;
+        }
+        try { await viewCalculation(id); } catch (err) { /* 401 already handled */ }
+    });
+
+    // View / Edit / Delete buttons in the table
+    document.getElementById("calc-rows").addEventListener("click", async (event) => {
+        const button = event.target.closest("button");
+        if (!button) return;
+        const id = button.dataset.id;
+        try {
+            if (button.classList.contains("view-btn")) await viewCalculation(id);
+            if (button.classList.contains("edit-btn")) await startEdit(id);
+            if (button.classList.contains("delete-btn")) await deleteCalculation(id);
+        } catch (err) { /* 401 already handled */ }
+    });
+
+    document.getElementById("logout-button").addEventListener("click", () => {
+        logOutWithMessage("You have been logged out.");
+        message.className = "message success";
+    });
+
+    // ---------- Start ----------
+    async function init() {
+        if (!token) {
+            show("login-prompt");
+            showMessage("You must be logged in to view this page.", "error");
+            return;
+        }
+        try {
+            const me = await api("/users/me");
+            const user = await me.json();
+            document.getElementById("current-user").textContent = "Logged in as " + user.username + " ";
+            show("logout-button");
+            show("app");
+            await loadCalculations();
+        } catch (err) { /* 401 already handled */ }
+    }
+
+    init();
+</script>
+</body>
+</html>
