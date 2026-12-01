@@ -7,7 +7,7 @@ on:
     branches: [ main ]
 
 env:
-  IMAGE_NAME: desaiveds/module13_is601
+  IMAGE_NAME: desaiveds/module14_is601
 
 jobs:
   test:
