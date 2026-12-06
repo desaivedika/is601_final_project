@@ -9,7 +9,8 @@ from app.auth import get_current_user
 from app.database import get_db
 from app.models.calculation import Calculation
 from app.models.user import User
-from app.schemas.calculation import CalculationCreate, CalculationRead
+from app.schemas.calculation import CalculationCreate, CalculationRead, CalculationStats
+from app.stats import summarize_calculations
 
 router = APIRouter(prefix="/calculations", tags=["Calculations"])
 
@@ -26,6 +27,13 @@ def get_owned_calculation(calc_id: int, user: User, db: Session) -> Calculation:
 def browse_calculations(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Browse: list the current user's calculations."""
     return crud.list_calculations_for_user(db, user.id)
+
+
+# Declared before /{calc_id}, so "stats" is never parsed as a calculation id.
+@router.get("/stats", response_model=CalculationStats)
+def calculation_stats(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Report: totals, count per type and averages for the current user's calculations."""
+    return summarize_calculations(crud.list_calculations_for_user(db, user.id))
 
 
 @router.get("/{calc_id}", response_model=CalculationRead)
