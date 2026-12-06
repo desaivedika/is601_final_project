@@ -1,6 +1,25 @@
 """Pydantic schemas."""
 
-from app.schemas.calculation import CalculationCreate, CalculationRead
-from app.schemas.user import Token, UserCreate, UserLogin, UserRead
+from app.schemas.calculation import CalculationCreate, CalculationRead, CalculationStats
+from app.schemas.user import (
+    MessageResponse,
+    PasswordChange,
+    Token,
+    UserCreate,
+    UserLogin,
+    UserRead,
+    UserUpdate,
+)
 
-__all__ = ["CalculationCreate", "CalculationRead", "Token", "UserCreate", "UserLogin", "UserRead"]
+__all__ = [
+    "CalculationCreate",
+    "CalculationRead",
+    "CalculationStats",
+    "MessageResponse",
+    "PasswordChange",
+    "Token",
+    "UserCreate",
+    "UserLogin",
+    "UserRead",
+    "UserUpdate",
+]
