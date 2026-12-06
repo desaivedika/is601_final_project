@@ -44,3 +44,16 @@ class CalculationRead(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+    
+
+
+class CalculationStats(BaseModel):
+    """Usage statistics for the logged-in user's calculations."""
+
+    total: int
+    count_by_type: dict[str, int]
+    average_a: float | None
+    average_b: float | None
+    average_result: float | None
+    most_used_type: str | None
