@@ -163,3 +163,13 @@ See [REFLECTION.md](REFLECTION.md).
 - **Module 12:** User and calculation API routes
 - **Module 11:** Calculation model and the Factory pattern
 - **Module 10:** User model with bcrypt
+
+## Screenshots
+
+| | |
+|---|---|
+| **GitHub Actions: all jobs passed** ![CI](docs/screenshots/01-github-actions-success.png) | **Docker Hub image** ![Docker Hub](docs/screenshots/02-docker-hub.png) |
+| **All 212 tests passing** ![Tests](docs/screenshots/03-all-tests-212-passed.png) | **36 Playwright E2E tests passing** ![E2E](docs/screenshots/04-e2e-tests-36-passed.png) |
+| **Register** ![Register](docs/screenshots/05-register.png) | **Login** ![Login](docs/screenshots/06-login.png) |
+| **Dashboard with BREAD and "Your stats"** ![Dashboard](docs/screenshots/07-dashboard-with-stats.png) | **Profile page** ![Profile](docs/screenshots/08-profile-page.png) |
+| **Changing the password** ![Change password](docs/screenshots/09-change-password-form.png) | **Password changed, asked to log in again** ![Re-login](docs/screenshots/10-password-changed-relogin-prompt.png) |
