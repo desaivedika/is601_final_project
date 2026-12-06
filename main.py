@@ -68,6 +68,11 @@ def login_page(request: Request):
 def dashboard_page(request: Request):
     """Serve the calculations dashboard (Browse, Read, Edit, Add, Delete)."""
     return templates.TemplateResponse(request, "dashboard.html")
+@app.get("/profile", include_in_schema=False)
+def profile_page(request: Request):
+    """Serve the profile page (update username/email, change password)."""
+    return templates.TemplateResponse(request, "profile.html")
+
 @app.get("/health", tags=["Health"])
 def health():
     """Simple health check used by Docker."""

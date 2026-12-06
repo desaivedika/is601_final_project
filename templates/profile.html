@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My Profile</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f4f6f8; margin: 0; }
+        .container { max-width: 560px; margin: 30px auto; padding: 0 16px; }
+        header { display: flex; justify-content: space-between; align-items: center; }
+        nav a { margin-left: 12px; }
+        .card { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        h2 { margin-top: 0; font-size: 20px; }
+        label { display: block; margin-top: 12px; font-weight: bold; font-size: 14px; }
+        input { width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; }
+        button { margin-top: 16px; padding: 9px 16px; background: #2563eb; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+        .message { margin-bottom: 16px; padding: 10px; border-radius: 4px; }
+        .hidden { display: none; }
+        .error { background: #fee2e2; color: #991b1b; }
+        .success { background: #dcfce7; color: #166534; }
+        .hint { color: #555; font-size: 13px; margin: 4px 0 0; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>My Profile</h1>
+        <nav><a href="/dashboard" id="dashboard-link">My calculations</a></nav>
+    </header>
+
+    <div id="message" class="message hidden" role="alert"></div>
+
+    <div id="login-prompt" class="card hidden">
+        <p>Please <a href="/login">log in</a> to view your profile.</p>
+    </div>
+
+    <div id="app" class="hidden">
+        <!-- Profile details -->
+        <div class="card">
+            <h2>Account details</h2>
+            <p>Signed in as <strong id="current-username"></strong> (<span id="current-email"></span>)</p>
+            <form id="profile-form" novalidate>
+                <label for="username">Username</label>
+                <input type="text" id="username" autocomplete="username">
+                <label for="email">Email</label>
+                <input type="email" id="email" autocomplete="email">
+                <button type="submit" id="save-profile-button">Save changes</button>
+            </form>
+        </div>
+
+        <!-- Password change -->
+        <div class="card">
+            <h2>Change password</h2>
+            <form id="password-form" novalidate>
+                <label for="current-password">Current password</label>
+                <input type="password" id="current-password" autocomplete="current-password">
+                <label for="new-password">New password</label>
+                <input type="password" id="new-password" autocomplete="new-password">
+                <p class="hint">At least 8 characters, with a letter and a number.</p>
+                <label for="confirm-new-password">Confirm new password</label>
+                <input type="password" id="confirm-new-password" autocomplete="new-password">
+                <button type="submit" id="change-password-button">Change password</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    const message = document.getElementById("message");
+    let token = localStorage.getItem("access_token");
+    let currentUser = null;
+
+    function show(id) { document.getElementById(id).classList.remove("hidden"); }
+    function hide(id) { document.getElementById(id).classList.add("hidden"); }
+
+    function showMessage(text, type) {
+        message.textContent = text;
+        message.className = "message " + type;
+        message.scrollIntoView({ block: "nearest" });
+    }
+
+    function logOutWithMessage(text, type) {
+        localStorage.removeItem("access_token");
+        token = null;
+        hide("app");
+        show("login-prompt");
+        showMessage(text, type);
+    }
+
+    // Every API call sends the JWT. A 401 means the token is missing or expired.
+    async function api(path, options = {}) {
+        const response = await fetch(path, {
+            ...options,
+            headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+        });
+        if (response.status === 401) {
+            logOutWithMessage("Your session has expired. Please log in again.", "error");
+            throw new Error("unauthorized");
+        }
+        return response;
+    }
+
+    async function errorDetail(response) {
+        try {
+            const data = await response.json();
+            return Array.isArray(data.detail) ? data.detail[0].msg.replace(/^Value error, /, "") : data.detail;
+        } catch (err) {
+            return "Request failed (" + response.status + ")";
+        }
+    }
+
+    function fillProfile(user) {
+        currentUser = user;
+        document.getElementById("current-username").textContent = user.username;
+        document.getElementById("current-email").textContent = user.email;
+        document.getElementById("username").value = user.username;
+        document.getElementById("email").value = user.email;
+    }
+
+    // ---------- Client-side validation (mirrors the server's Pydantic rules) ----------
+    function validateProfile(username, email) {
+        if (!/^[A-Za-z0-9_.-]{3,50}$/.test(username)) {
+            return "Username must be 3-50 characters (letters, digits, '.', '-' or '_').";
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return "Please enter a valid email address.";
+        }
+        if (username === currentUser.username && email === currentUser.email) {
+            return "Nothing to update: change your username or email first.";
+        }
+        return null;
+    }
+
+    function validatePasswords(current, newPassword, confirm) {
+        if (!current) return "Please enter your current password.";
+        if (newPassword.length < 8) return "New password must be at least 8 characters.";
+        if (!/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
+            return "New password must contain at least one letter and one number.";
+        }
+        if (newPassword !== confirm) return "New passwords do not match.";
+        if (newPassword === current) return "New password must be different from your current password.";
+        return null;
+    }
+
+    // ---------- Update profile (PATCH /users/me) ----------
+    document.getElementById("profile-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const username = document.getElementById("username").value.trim();
+        const email = document.getElementById("email").value.trim();
+        const error = validateProfile(username, email);
+        if (error) {
+            showMessage(error, "error");
+            return;
+        }
+        // Send only the fields that changed (a partial update).
+        const changes = {};
+        if (username !== currentUser.username) changes.username = username;
+        if (email !== currentUser.email) changes.email = email;
+        try {
+            const response = await api("/users/me", { method: "PATCH", body: JSON.stringify(changes) });
+            if (response.ok) {
+                fillProfile(await response.json());
+                showMessage("Profile updated successfully.", "success");
+            } else {
+                showMessage("Profile update failed: " + await errorDetail(response), "error");
+            }
+        } catch (err) { /* 401 already handled */ }
+    });
+
+    // ---------- Change password (POST /users/me/password) ----------
+    document.getElementById("password-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const current = document.getElementById("current-password").value;
+        const newPassword = document.getElementById("new-password").value;
+        const confirm = document.getElementById("confirm-new-password").value;
+        const error = validatePasswords(current, newPassword, confirm);
+        if (error) {
+            showMessage(error, "error");
+            return;
+        }
+        try {
+            const response = await api("/users/me/password", {
+                method: "POST",
+                body: JSON.stringify({
+                    current_password: current,
+                    new_password: newPassword,
+                    confirm_new_password: confirm,
+                }),
+            });
+            if (response.ok) {
+                // Log out so the user signs in again with the new password.
+                event.target.reset();
+                logOutWithMessage("Password changed successfully. Please log in again with your new password.", "success");
+            } else {
+                showMessage("Password change failed: " + await errorDetail(response), "error");
+            }
+        } catch (err) { /* 401 already handled */ }
+    });
+
+    // ---------- Start ----------
+    async function init() {
+        if (!token) {
+            show("login-prompt");
+            showMessage("You must be logged in to view this page.", "error");
+            return;
+        }
+        try {
+            const response = await api("/users/me");
+            fillProfile(await response.json());
+            show("app");
+        } catch (err) { /* 401 already handled */ }
+    }
+
+    init();
+</script>
+</body>
+</html>

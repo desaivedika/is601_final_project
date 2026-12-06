@@ -145,3 +145,10 @@ def test_stats_update_after_delete(client, headers):
 
 def test_stats_require_token(client):
     assert client.get("/calculations/stats").status_code == 401
+
+
+
+def test_profile_page_is_served(client):
+    response = client.get("/profile")
+    assert response.status_code == 200
+    assert 'id="password-form"' in response.text
