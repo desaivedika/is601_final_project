@@ -6,6 +6,8 @@ services:
       - "8000:8000"
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/fastapi_db
+      # Signing key for JWTs. Override it with a real secret outside local development.
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-local-dev-only-secret-key-change-me-0123456789}
     depends_on:
       db:
         condition: service_healthy

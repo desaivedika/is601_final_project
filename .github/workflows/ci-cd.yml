@@ -7,8 +7,7 @@ on:
     branches: [ main ]
 
 env:
-  IMAGE_NAME: desaiveds/module14_is601
-
+  IMAGE_NAME: desaiveds/is601_final_project
 jobs:
   test:
     runs-on: ubuntu-latest
